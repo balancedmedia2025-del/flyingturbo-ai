@@ -220,7 +220,7 @@ def publish_bot_drafts(token):
     """With auto_publish on: publish drafts the bot wrote earlier (never your own drafts or AI: notes)."""
     if not CONFIG.get("auto_publish"):
         return
-    skip = [t for t in CONFIG.get("skip_draft_titles", []) if t]
+    skip = [t for t in CONFIG.get("skip_draft_titles", []) + CONFIG.get("unpublish_titles", []) if t]
     data = blogger("GET", "/posts", token, params={"status": "draft", "fetchBodies": "true", "maxResults": 50})
     for post in data.get("items", []):
         title, body = post.get("title", ""), post.get("content", "")
