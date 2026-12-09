@@ -196,14 +196,30 @@ def blogger(method, path, token, **kw):
     return r.json() if r.text else {}
 
 
+BOX_RE = re.compile(r'<div[^>]*>\s*<strong>\s*EDITOR CHECK.*?</ul>\s*</div>', re.S | re.I)
+
+
 def build_html(art, source_line):
-    checks = [c for c in (art.get("check") or []) if str(c).strip()]
-    box = ""
-    if checks:
-        lis = "".join(f"<li>{html.escape(str(c))}</li>" for c in checks)
-        box = ('<div style="background:#fff7cc;border:2px solid #f5c400;border-radius:10px;padding:12px 16px;margin-bottom:18px">'
-               "<strong>EDITOR CHECK (delete this box before publishing):</strong><ul>" + lis + "</ul></div>")
-    return box + art["html"] + source_line
+    """Article body plus the source link. Points to verify go to the GitHub run summary, not the post."""
+    checks = [str(c).strip() for c in (art.get("check") or []) if str(c).strip()]
+    for c in checks:
+        log(f"   🔎 Check before publishing: {c}")
+    return art["html"] + source_line
+
+
+def clean_old_boxes(token):
+    """Remove the old yellow EDITOR CHECK box from drafts and posts made by earlier versions."""
+    for status in ("draft", "live"):
+        try:
+            data = blogger("GET", "/posts", token, params={"status": status, "fetchBodies": "true", "maxResults": 50})
+        except RuntimeError:
+            continue
+        for post in data.get("items", []):
+            body = post.get("content", "")
+            new = BOX_RE.sub("", body)
+            if new != body:
+                blogger("PATCH", f"/posts/{post['id']}", token, json={"content": new})
+                log(f"🧹 Removed the yellow box from: {post.get('title', '')}")
 
 
 # ---------------------------------------------------------------- jobs
@@ -284,6 +300,7 @@ def main():
     seen = load_seen()
     token = access_token()
     budget = int(CONFIG.get("max_drafts_per_run", 4))
+    clean_old_boxes(token)
     try:
         budget -= do_note_drafts(token, budget)
         if budget > 0:
