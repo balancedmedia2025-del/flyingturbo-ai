@@ -35,6 +35,12 @@ STYLE = (HERE / "prompts" / "style_ml.md").read_text(encoding="utf-8")
 SEEN_FILE = HERE / "seen.json"
 UA = {"User-Agent": "Mozilla/5.0 (FlyingTurboBot; +https://www.flyingturbo.com)"}
 SUMMARY = []
+RUN_START = time.time()
+
+
+def minutes_left():
+    """Minutes left in this run's writing budget (GitHub stops the job at 20 minutes)."""
+    return CONFIG.get("run_budget_min", 13) - (time.time() - RUN_START) / 60
 
 
 def log(msg):
@@ -122,16 +128,23 @@ def gemini(system, user):
     body = {
         "system_instruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
-        "generationConfig": {"temperature": 0.5, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 8000, "responseMimeType": "application/json"},
     }
     last = ""
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         for attempt in range(2):
-            r = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=120)
+            if minutes_left() < 3:
+                raise QuotaReached("run time almost used up")
+            try:
+                r = requests.post(url, headers={"x-goog-api-key": key}, json=body, timeout=180)
+            except requests.exceptions.RequestException as e:  # slow or dropped: try the next, faster model
+                last = f"{model}: {e.__class__.__name__}"
+                break
             if r.status_code == 200:
                 try:
-                    text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    parts = r.json()["candidates"][0]["content"]["parts"]
+                    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
                     text = re.sub(r"^```(?:json)?|```$", "", text.strip()).strip()
                     return json.loads(text)
                 except (KeyError, IndexError, ValueError) as e:
@@ -225,6 +238,9 @@ def do_feed_news(token, budget, seen):
     for it in items:
         if made >= budget:
             break
+        if minutes_left() < 4:
+            log("⏱️ Stopping early so this run finishes inside GitHub's time limit. The rest wait for the next run.")
+            break
         n = norm(it["title"])
         if it["link"] in seen["links"] or any(similar(n, t) for t in seen["titles"]):
             continue
@@ -239,6 +255,8 @@ def do_feed_news(token, budget, seen):
             raise
         except Exception as e:
             seen["links"].pop(); seen["titles"].pop()
+            if "time" in str(e).lower() and minutes_left() < 4:
+                break
             log(f"⏭️ Could not write '{it['title'][:70]}': {e}. Will retry next run.")
             continue
         src = (f'<p style="font-size:14px;color:#5a6b80">Source: '
