@@ -207,6 +207,22 @@ def build_html(art, source_line):
     return art["html"] + source_line
 
 
+def publish_bot_drafts(token):
+    """With auto_publish on: publish drafts the bot wrote earlier (never your own drafts or AI: notes)."""
+    if not CONFIG.get("auto_publish"):
+        return
+    skip = [t for t in CONFIG.get("skip_draft_titles", []) if t]
+    data = blogger("GET", "/posts", token, params={"status": "draft", "fetchBodies": "true", "maxResults": 50})
+    for post in data.get("items", []):
+        title, body = post.get("title", ""), post.get("content", "")
+        if title.strip().upper().startswith("AI:") or any(t in title for t in skip):
+            continue
+        if 'font-size:14px;color:#5a6b80">Source:' not in body.replace("; ", ";").replace(": ", ":"):
+            continue  # not written by the bot
+        blogger("POST", f"/posts/{post['id']}/publish", token)
+        log(f"✅ Published earlier draft: {title}")
+
+
 def clean_old_boxes(token):
     """Remove the old yellow EDITOR CHECK box from drafts and posts made by earlier versions."""
     for status in ("draft", "live"):
@@ -279,7 +295,7 @@ def do_feed_news(token, budget, seen):
                f'<a href="{html.escape(it["link"])}" rel="nofollow noopener" target="_blank">'
                f'{html.escape(it["source"] or "original report")}</a></p>')
         post = {"title": art["title"], "content": build_html(art, src), "labels": [art["label"]]}
-        publish = bool(CONFIG.get("auto_publish")) and not art.get("check")
+        publish = bool(CONFIG.get("auto_publish"))
         res = blogger("POST", "/posts", token, params={"isDraft": "false" if publish else "true"}, json=post)
         log(f"{'✅ Published' if publish else '📝 New draft'}: {art['title']}  [{art['label']}]  {res.get('url', '')}")
         made += 1
@@ -301,6 +317,10 @@ def main():
     token = access_token()
     budget = int(CONFIG.get("max_drafts_per_run", 4))
     clean_old_boxes(token)
+    try:
+        publish_bot_drafts(token)
+    except RuntimeError as e:
+        log(f"⚠️ Could not publish earlier drafts: {e}")
     try:
         budget -= do_note_drafts(token, budget)
         if budget > 0:

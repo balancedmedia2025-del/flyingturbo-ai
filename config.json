@@ -3,7 +3,7 @@
   "site_url": "https://www.flyingturbo.com",
   "max_drafts_per_run": 4,
   "max_age_hours": 30,
-  "auto_publish": false,
+  "auto_publish": true,
   "model": "gemini-flash-latest",
   "fallback_models": [
     "gemini-3.5-flash-lite",
@@ -31,5 +31,9 @@
     "https://news.google.com/rss/search?q=(%22Indian+Air+Force%22+OR+Tejas+OR+HAL)+aircraft+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
     "https://news.google.com/rss/search?q=India+airfare+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
   ],
-  "run_budget_min": 13
+  "run_budget_min": 13,
+  "skip_draft_titles": [
+    "കൊയിലാണ്ടി ഡൊണിയർ",
+    "3,480 പുതിയ വിമാനങ്ങളും 200 പുതിയ വിമാനത്താവളങ്ങളും"
+  ]
 }
