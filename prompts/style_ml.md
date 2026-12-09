@@ -11,7 +11,7 @@ FACT RULES (most important):
 - Do not copy sentences from the source. Do not mention "Google News".
 
 STYLE:
-- Headline: clear and specific, 50–90 characters, in Malayalam (English names allowed). No clickbait, no question marks unless the story is a question.
+- Headline: always in Malayalam (English names allowed), clear and specific, 50–90 characters, in Malayalam (English names allowed). No clickbait, no question marks unless the story is a question.
 - First paragraph answers what happened, who, where and when.
 - Then add useful context for Kerala and Gulf travellers where the facts allow it: which airports, who benefits, what to watch for.
 - 250–450 words. Short paragraphs. Use <h2> subheadings only if the article has more than 3 paragraphs.
@@ -19,6 +19,7 @@ STYLE:
 
 OUTPUT: valid JSON only, no markdown fences, with these keys:
 {
+  "relevant": true or false — false if the story is NOT about aviation (airlines, airports, flights, aircraft, air force, air travel). If false, the other fields can be empty,
   "title": "Malayalam headline",
   "label": "one of the allowed labels",
   "search_description": "Malayalam summary for Google, under 150 characters",

@@ -84,6 +84,13 @@ def similar(a, b):
 
 
 # ---------------------------------------------------------------- feeds
+AVIATION_WORDS = ("flight", "airline", "airport", "aircraft", "aviation", "airbus", "boeing", "dgca", "air india",
+                  "indigo", "akasa", "spicejet", "emirates", "qatar airways", "etihad", "saudia", "air arabia",
+                  "flydubai", "oman air", "gulf air", "air force", "iaf", "tejas", "hal ", "fighter jet", "pilot",
+                  "runway", "terminal", "jet ", "helicopter", "airfare", "air show", "aero india", "cabin crew",
+                  "atr ", "a320", "a321", "a350", "737", "787", "777", "cial")
+
+
 def strip_tags(text):
     return html.unescape(re.sub(r"<[^>]+>", " ", text or "")).strip()
 
@@ -166,6 +173,8 @@ def write_article(material):
         "MATERIAL (the only facts you may use):\n" + material
     )
     art = gemini(STYLE, user)
+    if art.get("relevant") is False:
+        raise RuntimeError("not aviation news, skipped")
     for k in ("title", "html"):
         if not art.get(k):
             raise RuntimeError(f"answer had no {k}")
@@ -217,10 +226,22 @@ def publish_bot_drafts(token):
         title, body = post.get("title", ""), post.get("content", "")
         if title.strip().upper().startswith("AI:") or any(t in title for t in skip):
             continue
-        if 'font-size:14px;color:#5a6b80">Source:' not in body.replace("; ", ";").replace(": ", ":"):
+        if "Source:" not in body or "nofollow" not in body:
             continue  # not written by the bot
         blogger("POST", f"/posts/{post['id']}/publish", token)
         log(f"✅ Published earlier draft: {title}")
+
+
+def unpublish_listed(token):
+    """Move posts whose title matches config "unpublish_titles" back to drafts."""
+    words = [w for w in CONFIG.get("unpublish_titles", []) if w]
+    if not words:
+        return
+    data = blogger("GET", "/posts", token, params={"status": "live", "maxResults": 50})
+    for post in data.get("items", []):
+        if any(w in post.get("title", "") for w in words):
+            blogger("POST", f"/posts/{post['id']}/revert", token)
+            log(f"↩️ Moved back to drafts (off-topic): {post.get('title', '')}")
 
 
 def clean_old_boxes(token):
@@ -274,6 +295,9 @@ def do_feed_news(token, budget, seen):
             log("⏱️ Stopping early so this run finishes inside GitHub's time limit. The rest wait for the next run.")
             break
         n = norm(it["title"])
+        text = (it["title"] + " " + it["summary"]).lower()
+        if not any(w in text for w in AVIATION_WORDS):
+            continue
         if it["link"] in seen["links"] or any(similar(n, t) for t in seen["titles"]):
             continue
         seen["links"].append(it["link"])
@@ -317,6 +341,10 @@ def main():
     token = access_token()
     budget = int(CONFIG.get("max_drafts_per_run", 4))
     clean_old_boxes(token)
+    try:
+        unpublish_listed(token)
+    except RuntimeError as e:
+        log(f"⚠️ Could not move off-topic posts: {e}")
     try:
         publish_bot_drafts(token)
     except RuntimeError as e:
