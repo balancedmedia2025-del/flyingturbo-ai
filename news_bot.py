@@ -152,11 +152,27 @@ def words(text):
     return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 1 and w not in ("the", "and", "of", "in")]
 
 
+MAKERS = {"airbus", "boeing", "atr", "embraer", "bombardier", "comac", "cessna", "dassault", "hal"}
+
+
 def from_library(query):
     q = set(words(query))
     best, score = None, 0
     for p in library_files():
-        hit = len(q & set(words(p.rsplit(".", 1)[0])))
+        stem = p.rsplit(".", 1)[0]
+        fw = words(stem.rsplit("/", 1)[-1])
+        if p.startswith("airlines/"):
+            # the airline name (words before the maker) must all be in the story,
+            # so a SpiceJet photo never goes on an Emirates story and an
+            # Air India Express photo never goes on an Air India story
+            airline = []
+            for w in fw:
+                if w in MAKERS:
+                    break
+                airline.append(w)
+            if not airline or not set(airline) <= q:
+                continue
+        hit = len(q & set(words(stem)))
         if hit > score:
             best, score = p, hit
     if best and score >= 1:
