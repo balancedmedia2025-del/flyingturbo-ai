@@ -124,6 +124,89 @@ def read_feeds():
     return items
 
 
+# ---------------------------------------------------------------- photos
+LIB = "balancedmedia2025-del/flyingturbo-images"
+CDN = "https://cdn.jsdelivr.net/gh/" + LIB + "@main/"
+CARD = {"News": "news", "Airlines": "airlines", "Airports": "airports", "Routes": "routes", "Aircraft": "aircraft",
+        "Reviews": "reviews", "Defence": "defence", "Air Shows": "air-shows"}
+_lib_files = None
+
+
+def library_files():
+    """Photo paths in the flyingturbo-images library (public repo, read with the free GitHub API)."""
+    global _lib_files
+    if _lib_files is None:
+        _lib_files = []
+        try:
+            r = requests.get(f"https://api.github.com/repos/{LIB}/git/trees/main?recursive=1", headers=UA, timeout=20)
+            for t in r.json().get("tree", []):
+                p = t.get("path", "")
+                if re.search(r"\.(jpe?g|png|webp)$", p, re.I) and not p.startswith(("logo/", "cards/", "theme/")):
+                    _lib_files.append(p)
+        except Exception as e:
+            log(f"⚠️ Image library not reachable ({e.__class__.__name__})")
+    return _lib_files
+
+
+def words(text):
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 1 and w not in ("the", "and", "of", "in")]
+
+
+def from_library(query):
+    q = set(words(query))
+    best, score = None, 0
+    for p in library_files():
+        hit = len(q & set(words(p.rsplit(".", 1)[0])))
+        if hit > score:
+            best, score = p, hit
+    if best and score >= 1:
+        name = re.sub(r"[-_]+", " ", best.rsplit("/", 1)[-1].rsplit(".", 1)[0]).strip()
+        return {"src": CDN + best, "credit": "Flying Turbo", "name": name.title()}
+    return None
+
+
+def from_wikimedia(query):
+    """Freely licensed photo from Wikimedia Commons, with the photographer and licence kept for credit."""
+    try:
+        r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA, timeout=25, params={
+            "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 10,
+            "gsrsearch": f"{query} filetype:bitmap", "prop": "imageinfo",
+            "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 1200})
+        pages = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+    except Exception:
+        return None
+    for pg in pages:
+        ii = (pg.get("imageinfo") or [{}])[0]
+        if ii.get("mime") != "image/jpeg" or ii.get("width", 0) < 800 or ii.get("width", 0) < ii.get("height", 0):
+            continue
+        meta = ii.get("extmetadata", {})
+        lic = strip_tags(meta.get("LicenseShortName", {}).get("value", ""))
+        if not lic or "fair use" in lic.lower():
+            continue
+        artist = strip_tags(meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons"
+        name = re.sub(r"^File:|\.[a-z]+$", "", pg.get("title", ""), flags=re.I).replace("_", " ")
+        return {"src": ii.get("thumburl") or ii.get("url"), "credit": f"{artist[:60]} / Wikimedia Commons ({lic})",
+                "name": name[:90]}
+    return None
+
+
+def pick_photo(query, label, caption=None):
+    photo = (from_library(query) if query else None) or (from_wikimedia(query) if query else None)
+    if not photo:
+        photo = {"src": CDN + "cards/" + CARD.get(label, "news") + ".jpg", "credit": "Flying Turbo", "name": label}
+    if caption:
+        photo["name"] = caption
+    return photo
+
+
+def figure(photo):
+    """Photo at the top of the post. The caption sits in data-cap (shown by the theme), so Google's
+    description starts with the news, not the caption."""
+    alt = html.escape(photo["name"], quote=True)
+    return (f'<figure data-cap="{alt}"><img src="{html.escape(photo["src"], quote=True)}" alt="{alt}" '
+            f'title="Photo: {html.escape(photo["credit"], quote=True)}" loading="lazy"/></figure>')
+
+
 # ---------------------------------------------------------------- Gemini
 class QuotaReached(Exception):
     pass
@@ -244,6 +327,20 @@ def unpublish_listed(token):
             log(f"↩️ Moved back to drafts (off-topic): {post.get('title', '')}")
 
 
+def add_missing_photos(token):
+    """Give every published post a photo: search by the English names in its headline."""
+    data = blogger("GET", "/posts", token, params={"status": "live", "fetchBodies": "true", "maxResults": 50})
+    for post in data.get("items", []):
+        body = post.get("content", "")
+        if "<img" in body:
+            continue
+        label = (post.get("labels") or ["News"])[0]
+        query = " ".join(re.findall(r"[A-Za-z][A-Za-z0-9-]+", post.get("title", ""))[:5])
+        photo = pick_photo(query, label)
+        blogger("PATCH", f"/posts/{post['id']}", token, json={"content": figure(photo) + body})
+        log(f"🖼️ Photo added to: {post.get('title', '')}  ({photo['credit']})")
+
+
 def clean_old_boxes(token):
     """Remove the old yellow EDITOR CHECK box from drafts and posts made by earlier versions."""
     for status in ("draft", "live"):
@@ -318,7 +415,8 @@ def do_feed_news(token, budget, seen):
         src = (f'<p style="font-size:14px;color:#5a6b80">Source: '
                f'<a href="{html.escape(it["link"])}" rel="nofollow noopener" target="_blank">'
                f'{html.escape(it["source"] or "original report")}</a></p>')
-        post = {"title": art["title"], "content": build_html(art, src), "labels": [art["label"]]}
+        photo = pick_photo(art.get("photo_query") or "", art["label"], art.get("photo_name"))
+        post = {"title": art["title"], "content": figure(photo) + build_html(art, src), "labels": [art["label"]]}
         publish = bool(CONFIG.get("auto_publish"))
         res = blogger("POST", "/posts", token, params={"isDraft": "false" if publish else "true"}, json=post)
         log(f"{'✅ Published' if publish else '📝 New draft'}: {art['title']}  [{art['label']}]  {res.get('url', '')}")
@@ -345,6 +443,10 @@ def main():
         unpublish_listed(token)
     except RuntimeError as e:
         log(f"⚠️ Could not move off-topic posts: {e}")
+    try:
+        add_missing_photos(token)
+    except RuntimeError as e:
+        log(f"⚠️ Could not add photos: {e}")
     try:
         publish_bot_drafts(token)
     except RuntimeError as e:

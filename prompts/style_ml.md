@@ -11,7 +11,8 @@ FACT RULES (most important):
 - Do not copy sentences from the source. Do not mention "Google News".
 
 STYLE:
-- Headline: always in Malayalam (English names allowed), clear and specific, 50–90 characters, in Malayalam (English names allowed). No clickbait, no question marks unless the story is a question.
+- Headline: START with the main English name, then the rest in Malayalam. The English name is the airline, aircraft, airport or organisation the story is about, written exactly as people search for it. Examples: "IndiGo റിയാദ്, ദമ്മാം സർവീസുകൾ ഡിസംബർ 31 വരെ നിർത്തിവെച്ചു", "Air India Express കൊച്ചി–ദുബായ് പുതിയ സർവീസ്", "Airbus A350-1000 Air India നിരയിൽ എത്തി". Only if no such name exists, write the whole headline in Malayalam. 50–90 characters. No clickbait.
+- First 1–2 sentences: a clear summary of the news that includes the same English name. Google shows these lines under the headline.
 - First paragraph answers what happened, who, where and when.
 - Then add useful context for Kerala and Gulf travellers where the facts allow it: which airports, who benefits, what to watch for.
 - 250–450 words. Short paragraphs. Use <h2> subheadings only if the article has more than 3 paragraphs.
@@ -20,7 +21,9 @@ STYLE:
 OUTPUT: valid JSON only, no markdown fences, with these keys:
 {
   "relevant": true or false — false if the story is NOT about aviation (airlines, airports, flights, aircraft, air force, air travel). If false, the other fields can be empty,
-  "title": "Malayalam headline",
+  "title": "headline starting with the English name, rest in Malayalam",
+  "photo_query": "2-5 English words to find a real photo of the main subject, e.g. 'IndiGo Airbus A320neo', 'Cochin International Airport', 'HAL Tejas' ",
+  "photo_name": "short English caption naming what the photo shows, e.g. 'IndiGo Airbus A320neo'",
   "label": "one of the allowed labels",
   "search_description": "Malayalam summary for Google, under 150 characters",
   "html": "article body as simple HTML: <p>, <h2>, <ul>, <li>, <strong> only",
