@@ -19,6 +19,7 @@ Secrets it needs (GitHub -> Settings -> Secrets and variables -> Actions):
 import html
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -159,6 +160,8 @@ def from_library(query):
     q = set(words(query))
     best, score = None, 0
     for p in library_files():
+        if p.startswith("general/"):
+            continue  # general photos are only a last resort (see from_general)
         stem = p.rsplit(".", 1)[0]
         fw = words(stem.rsplit("/", 1)[-1])
         if p.startswith("airlines/"):
@@ -176,9 +179,24 @@ def from_library(query):
         if hit > score:
             best, score = p, hit
     if best and score >= 1:
-        name = re.sub(r"[-_]+", " ", best.rsplit("/", 1)[-1].rsplit(".", 1)[0]).strip()
-        return {"src": CDN + best, "credit": "Flying Turbo", "name": name.title()}
+        return lib_photo(best)
     return None
+
+
+def lib_photo(path):
+    """A library file as a photo. Names ending '-by-first-last-unsplash' credit that photographer."""
+    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    credit = "Flying Turbo"
+    m = re.match(r"(.+?)-by-(.+)-unsplash$", stem)
+    if m:
+        stem, credit = m.group(1), m.group(2).replace("-", " ").title() + " / Unsplash"
+    return {"src": CDN + path, "credit": credit, "name": re.sub(r"[-_]+", " ", stem).strip().title()}
+
+
+def from_general():
+    """A plain plane photo from general/, used when nothing better is found."""
+    files = [p for p in library_files() if p.startswith("general/")]
+    return lib_photo(random.choice(files)) if files else None
 
 
 def from_wikimedia(query):
@@ -207,7 +225,7 @@ def from_wikimedia(query):
 
 
 def pick_photo(query, label, caption=None):
-    photo = (from_library(query) if query else None) or (from_wikimedia(query) if query else None)
+    photo = (from_library(query) if query else None) or (from_wikimedia(query) if query else None) or from_general()
     if not photo:
         photo = {"src": CDN + "cards/" + CARD.get(label, "news") + ".jpg", "credit": "Flying Turbo", "name": label}
     if caption:
