@@ -327,6 +327,23 @@ def unpublish_listed(token):
             log(f"↩️ Moved back to drafts (off-topic): {post.get('title', '')}")
 
 
+def ensure_pages(token):
+    """Create the site's static pages (About Us, Contact, ...) if they don't exist yet."""
+    have = set()
+    for st in ("live", "draft"):
+        try:
+            for pgi in blogger("GET", "/pages", token, params={"status": st, "fetchBodies": "false"}).get("items", []):
+                have.add(pgi.get("title", "").strip().lower())
+        except RuntimeError:
+            pass
+    for item in json.loads((HERE / "pages" / "pages.json").read_text(encoding="utf-8")):
+        if item["title"].strip().lower() in have:
+            continue
+        body = (HERE / "pages" / item["file"]).read_text(encoding="utf-8")
+        res = blogger("POST", "/pages", token, params={"isDraft": "false"}, json={"title": item["title"], "content": body})
+        log(f"📄 Page created: {item['title']}  {res.get('url', '')}")
+
+
 def add_missing_photos(token):
     """Give every published post a photo: search by the English names in its headline."""
     data = blogger("GET", "/posts", token, params={"status": "live", "fetchBodies": "true", "maxResults": 50})
@@ -443,6 +460,10 @@ def main():
         unpublish_listed(token)
     except RuntimeError as e:
         log(f"⚠️ Could not move off-topic posts: {e}")
+    try:
+        ensure_pages(token)
+    except RuntimeError as e:
+        log(f"⚠️ Could not create pages: {e}")
     try:
         add_missing_photos(token)
     except RuntimeError as e:

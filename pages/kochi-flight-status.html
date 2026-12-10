@@ -1,0 +1,53 @@
+<style>
+.ft-cok{font-family:'Outfit',system-ui,sans-serif}
+.ft-cok .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#e3f0ff;padding:5px;border-radius:12px;margin:16px 0 12px}
+.ft-cok .tab{min-height:48px;border:0;border-radius:9px;background:transparent;color:#1565c0;font:700 16px 'Outfit',sans-serif;cursor:pointer}
+.ft-cok .tab.on{background:#1e88e5;color:#fff}
+.ft-cok .board{border-radius:14px;overflow:hidden;border:1px solid #d6e4f5;background:#fff}
+.ft-cok .board iframe{display:block;width:100%;height:650px;border:0}
+.ft-cok .key{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.ft-cok .key div{background:#f2f6fb;border-radius:12px;padding:12px 14px;font-size:15px}
+.ft-cok .track{background:#0a1a2f;color:#fff;border-radius:14px;padding:18px;margin:22px 0}
+.ft-cok .track input{width:100%;height:46px;border:0;border-radius:10px;padding:0 12px;font-size:16px;text-transform:uppercase;box-sizing:border-box}
+.ft-cok .track button{width:100%;height:46px;margin-top:10px;border:0;border-radius:10px;background:#ff6b1a;color:#fff;font:700 16px 'Outfit',sans-serif;cursor:pointer}
+@media (max-width:600px){.ft-cok .key{grid-template-columns:1fr}}
+</style>
+<div class="ft-cok">
+<p>കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളത്തിലെ (COK) എല്ലാ വിമാനങ്ങളുടെയും തത്സമയ സ്ഥിതി: ആഭ്യന്തരവും അന്താരാഷ്ട്രവും.</p>
+<div class="tabs" role="tablist" aria-label="Board">
+<button class="tab on" data-b="departures" role="tab" aria-selected="true" type="button">Departures</button>
+<button class="tab" data-b="arrivals" role="tab" aria-selected="false" type="button">Arrivals</button>
+</div>
+<div class="board" data-p="departures"><iframe title="Kochi Airport live departures" loading="lazy" src="https://www.avionio.com/widget/en/cok/departures?style=3"></iframe></div>
+<div class="board" data-p="arrivals" hidden><iframe title="Kochi Airport live arrivals" loading="lazy" data-src="https://www.avionio.com/widget/en/cok/arrivals?style=3"></iframe></div>
+<p style="font-size:13px;color:#5a6b80;margin:6px 0 0">Live flight data: <a href="https://www.avionio.com/" rel="noopener" target="_blank">Avionio</a></p>
+<div class="key">
+<div><strong>Domestic · Terminal 1</strong><br>Bengaluru, Delhi, Mumbai, Chennai, Hyderabad and other Indian cities.</div>
+<div><strong>International · Terminal 3</strong><br>Dubai, Abu Dhabi, Sharjah, Doha, Muscat, Riyadh, Singapore and more.</div>
+</div>
+<div class="track">
+<label for="ft-fno"><strong>Check one flight</strong>: enter the flight number</label>
+<input id="ft-fno" maxlength="8" placeholder="IX435 or EK531" autocomplete="off">
+<button id="ft-go" type="button">Show live status</button>
+<button id="ft-send" type="button" style="background:#1a8d48">Send to family on WhatsApp</button>
+<p style="margin:10px 0 0;font-size:14px;color:#cfe3ff">Sends a message with your flight's live tracking link, so the person picking you up can follow it.</p>
+</div>
+<p><small>Flight status comes from third-party services. Always confirm with your airline before you leave for the airport.</small></p>
+</div>
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.ft-cok .tab'),boards=document.querySelectorAll('.ft-cok .board');
+  function show(name){
+    tabs.forEach(function(x){var on=x.getAttribute('data-b')===name;x.classList.toggle('on',on);x.setAttribute('aria-selected',on?'true':'false');});
+    boards.forEach(function(b){var on=b.getAttribute('data-p')===name;b.hidden=!on;var f=b.querySelector('iframe');if(on&&f.getAttribute('data-src')){f.src=f.getAttribute('data-src');f.removeAttribute('data-src');}});
+  }
+  tabs.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-b'));});});
+  if(location.hash==='#arrivals')show('arrivals');
+  var go=document.getElementById('ft-go'),inp=document.getElementById('ft-fno');
+  function open(){var f=(inp.value||'').replace(/\s+/g,'').toUpperCase();if(/^[A-Z0-9]{2,8}$/.test(f))window.open('https://www.flightradar24.com/data/flights/'+f.toLowerCase(),'_blank','noopener');}
+  go.addEventListener('click',open);
+  document.getElementById('ft-send').addEventListener('click',function(){var f=(inp.value||'').replace(/\s+/g,'').toUpperCase();if(!/^[A-Z0-9]{2,8}$/.test(f)){inp.focus();return;}
+    var msg='✈️ Track my flight '+f+' live: https://www.flightradar24.com/data/flights/'+f.toLowerCase()+'\nKochi Airport live board: '+location.href.split('#')[0]+'\n(via Flying Turbo)';
+    window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank','noopener');});inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();open();}});
+})();
+</script>
