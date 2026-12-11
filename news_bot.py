@@ -69,12 +69,39 @@ def load_seen():
 def save_seen(seen):
     seen["links"] = seen["links"][-1500:]
     seen["titles"] = seen["titles"][-1500:]
+    cutoff = time.time() - 7 * 86400
+    seen["recent"] = [r for r in seen.get("recent", []) if r[0] >= cutoff]
     SEEN_FILE.write_text(json.dumps(seen, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def norm(title):
     title = re.sub(r"\s+-\s+[^-]+$", "", title)  # drop " - Source name"
     return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+
+GENERIC = set("""flight flights airline airlines airport airports aircraft aviation india indian passenger passengers
+service services new says said after amid over from with will into more than about report reports news year years
+day days week month today launch launches plan plans operation operations travel kerala govt government sector""".split())
+
+
+def key_words(title):
+    out = set()
+    for w in norm(title).split():
+        if len(w) < 4 or w in GENERIC:
+            continue
+        out.add(w[:-1] if w.endswith("s") and len(w) > 4 else w)
+    return out
+
+
+def same_story(title, seen, hours=48):
+    """True if a story with 2+ of the same key words was posted in the last 48 hours.
+    Stops seven posts about one SpiceJet crisis, which search engines treat as thin, repeated content."""
+    kw = key_words(title)
+    cutoff = time.time() - hours * 3600
+    for ts, old in seen.get("recent", []):
+        if ts >= cutoff and len(kw & key_words(old)) >= 2:
+            return old
+    return None
 
 
 def similar(a, b):
@@ -297,7 +324,27 @@ def write_article(material):
             raise RuntimeError(f"answer had no {k}")
     if art.get("label") not in CONFIG["labels"]:
         art["label"] = "News"
+    subj = (art.get("subject") or "").strip()
+    if subj and re.match(r"[A-Za-z]", subj) and not re.match(r"[A-Za-z0-9]", art["title"].strip()):
+        art["title"] = f"{subj}: {art['title'].strip()}"  # headline must start with the English name people search for
     return art
+
+
+def slug_title(art):
+    """English words Blogger turns into the web address, e.g. /2026/12/spicejet-left-with-3-aircraft.html"""
+    slug = re.sub(r"[^a-z0-9]+", " ", (art.get("slug") or art.get("photo_name") or "").lower()).split()
+    return " ".join(slug[:8])
+
+
+def publish_with_address(token, post, art):
+    """Blogger makes the address from the title at the moment of publishing, and Malayalam letters give
+    addresses like blog-post_11.html. So publish under the English slug, then put the real headline back."""
+    slug = slug_title(art)
+    if not slug:
+        return blogger("POST", "/posts", token, params={"isDraft": "false"}, json=post)
+    res = blogger("POST", "/posts", token, params={"isDraft": "false"}, json=dict(post, title=slug))
+    res = blogger("PATCH", f"/posts/{res['id']}", token, json={"title": post["title"]})
+    return res
 
 
 # ---------------------------------------------------------------- Blogger
@@ -448,6 +495,11 @@ def do_feed_news(token, budget, seen):
             continue
         if it["link"] in seen["links"] or any(similar(n, t) for t in seen["titles"]):
             continue
+        dup = same_story(it["title"], seen)
+        if dup:
+            seen["links"].append(it["link"])
+            log(f"🔁 Skipped, same story as one posted recently: {it['title'][:70]}  (like: {dup[:50]})")
+            continue
         seen["links"].append(it["link"])
         seen["titles"].append(n)
         material = (f"Headline: {it['title']}\nPublished: {it['when']}\n"
@@ -469,8 +521,12 @@ def do_feed_news(token, budget, seen):
         photo = pick_photo(art.get("photo_query") or "", art["label"], art.get("photo_name"))
         post = {"title": art["title"], "content": figure(photo) + build_html(art, src), "labels": [art["label"]]}
         publish = bool(CONFIG.get("auto_publish"))
-        res = blogger("POST", "/posts", token, params={"isDraft": "false" if publish else "true"}, json=post)
+        if publish:
+            res = publish_with_address(token, post, art)
+        else:
+            res = blogger("POST", "/posts", token, params={"isDraft": "true"}, json=post)
         log(f"{'✅ Published' if publish else '📝 New draft'}: {art['title']}  [{art['label']}]  {res.get('url', '')}")
+        seen.setdefault("recent", []).append([time.time(), it["title"]])
         made += 1
         save_seen(seen)
         time.sleep(CONFIG.get("pause_seconds", 15))
