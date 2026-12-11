@@ -51,12 +51,11 @@ def fetch(kind):
 def build(kind):
     groups, order = {}, []
     for t, d, iata, city, flight, airline, status in fetch(kind):
-        term = re.search(r"\s(\d)$", airline)
         airline = re.sub(r"\s\d$", "", airline)
         key = (d, t, iata)
         if key not in groups:
             groups[key] = {"time": t, "date": d, "iata": iata, "city": city, "flight": flight, "airline": airline,
-                           "status": status, "terminal": term.group(1) if term else "", "codeshare": []}
+                           "status": status, "codeshare": []}
             order.append(key)
         elif flight != groups[key]["flight"] and flight not in groups[key]["codeshare"]:
             groups[key]["codeshare"].append(flight)
