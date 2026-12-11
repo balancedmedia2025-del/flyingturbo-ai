@@ -1,0 +1,33 @@
+name: Blogger check
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q requests
+      - name: Try creating and deleting a test draft
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          FLYINGTURBO_BLOG_ID: ${{ secrets.FLYINGTURBO_BLOG_ID }}
+        run: |
+          python - <<'PY'
+          import os, requests
+          t = requests.post("https://oauth2.googleapis.com/token", data={"client_id": os.environ["GOOGLE_CLIENT_ID"],
+              "client_secret": os.environ["GOOGLE_CLIENT_SECRET"], "refresh_token": os.environ["GOOGLE_REFRESH_TOKEN"],
+              "grant_type": "refresh_token"}, timeout=30).json()["access_token"]
+          h = {"Authorization": "Bearer " + t}
+          base = "https://www.googleapis.com/blogger/v3/blogs/" + os.environ["FLYINGTURBO_BLOG_ID"]
+          b = requests.get(base, headers=h, timeout=30).json()
+          print("BLOG:", b.get("name"), "| status:", b.get("status"), "| posts:", b.get("posts", {}).get("totalItems"))
+          r = requests.post(base + "/posts", headers=h, params={"isDraft": "true"},
+                            json={"title": "test check", "content": "<p>test</p>"}, timeout=30)
+          print("CREATE DRAFT:", r.status_code, r.text[:400])
+          if r.status_code < 300:
+              d = requests.delete(base + "/posts/" + r.json()["id"], headers=h, timeout=30)
+              print("DELETE TEST DRAFT:", d.status_code)
+          PY
