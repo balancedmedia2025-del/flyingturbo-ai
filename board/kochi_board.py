@@ -32,7 +32,7 @@ class Rows(HTMLParser):
 
 def fetch(kind):
     out = []
-    for page in (0, 1, 2):
+    for page in (-1, 0, 1):
         url = f"https://www.avionio.com/en/airport/cok/{kind}" + (f"?page={page}" if page else "")
         try:
             r = requests.get(url, headers=UA, timeout=30)
