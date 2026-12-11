@@ -1,7 +1,7 @@
 {
   "site_name": "Flying Turbo",
   "site_url": "https://www.flyingturbo.com",
-  "max_drafts_per_run": 4,
+  "max_drafts_per_run": 2,
   "max_age_hours": 30,
   "auto_publish": true,
   "model": "gemini-flash-latest",
