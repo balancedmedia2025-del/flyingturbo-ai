@@ -521,10 +521,26 @@ def do_feed_news(token, budget, seen):
         photo = pick_photo(art.get("photo_query") or "", art["label"], art.get("photo_name"))
         post = {"title": art["title"], "content": figure(photo) + build_html(art, src), "labels": [art["label"]]}
         publish = bool(CONFIG.get("auto_publish"))
-        if publish:
-            res = publish_with_address(token, post, art)
-        else:
-            res = blogger("POST", "/posts", token, params={"isDraft": "true"}, json=post)
+        try:
+            if publish:
+                res = publish_with_address(token, post, art)
+            else:
+                res = blogger("POST", "/posts", token, params={"isDraft": "true"}, json=post)
+        except RuntimeError as e:
+            if "403" not in str(e):
+                raise
+            try:
+                res = blogger("POST", "/posts", token, params={"isDraft": "true"}, json=dict(post, title=slug_title(art) or post["title"]))
+                blogger("PATCH", f"/posts/{res['id']}", token, json={"title": post["title"]})
+                publish = False
+                log("⚠️ Blogger refused to PUBLISH (403) but accepted a draft. Blogger is holding new posts for review.")
+            except RuntimeError:
+                seen["links"].pop(); seen["titles"].pop()
+                log("⛔ Blogger refused to create posts (403 'caller does not have permission'). "
+                    "Usually Blogger's spam check pausing a new blog that posts a lot. Open blogger.com "
+                    "and look for a notice or a 'request review' link. Stopping this run; nothing lost.")
+                save_seen(seen)
+                return made
         log(f"{'✅ Published' if publish else '📝 New draft'}: {art['title']}  [{art['label']}]  {res.get('url', '')}")
         seen.setdefault("recent", []).append([time.time(), it["title"]])
         made += 1
