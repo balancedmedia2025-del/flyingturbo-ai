@@ -11,17 +11,22 @@ concurrency:
 jobs:
   board:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q requests
-      - run: python board/kochi_board.py
-      - name: Publish to the board branch (one commit, no history)
+      - name: Refresh every 10 minutes for about 2 hours
         run: |
-          mkdir out && mv cok.json out/ && cd out
-          git init -q -b board
-          git config user.name "flyingturbo-bot"; git config user.email "actions@users.noreply.github.com"
-          git add cok.json && git commit -qm "Kochi board $(date -u +%H:%M)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" board
+          for i in $(seq 1 12); do
+            if python board/kochi_board.py; then
+              rm -rf out && mkdir out && mv cok.json out/ && cd out
+              git init -q -b board
+              git config user.name "flyingturbo-bot"; git config user.email "actions@users.noreply.github.com"
+              git add cok.json && git commit -qm "Kochi board $(date -u +%H:%M)"
+              git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" board || true
+              cd ..
+            fi
+            [ "$i" -lt 12 ] && sleep 600
+          done
