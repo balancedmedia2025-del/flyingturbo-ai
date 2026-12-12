@@ -28,5 +28,6 @@ jobs:
               git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" board || true
               cd ..
             fi
-            [ "$i" -lt 12 ] && sleep 600
+            if [ "$i" -lt 12 ]; then sleep 600; fi
           done
+          exit 0

@@ -84,6 +84,11 @@ service services new says said after amid over from with will into more than abo
 day days week month today launch launches plan plans operation operations travel kerala govt government sector""".split())
 
 
+BRANDS = set("""qatar airway emirate etihad indigo spicejet akasa express airbu boeing embraer lufthansa
+singapore oman saudia flydubai gulf kuwait jazeera vistara alliance star united delta american british
+turkish thai malaysia srilankan cathay kochi cochin cial""".split())
+
+
 def key_words(title):
     out = set()
     for w in norm(title).split():
@@ -99,7 +104,9 @@ def same_story(title, seen, hours=48):
     kw = key_words(title)
     cutoff = time.time() - hours * 3600
     for ts, old in seen.get("recent", []):
-        if ts >= cutoff and len(kw & key_words(old)) >= 2:
+        common = kw & key_words(old)
+        # airline/maker names alone don't make two stories the same
+        if ts >= cutoff and len(common) >= 2 and common - BRANDS:
             return old
     return None
 
